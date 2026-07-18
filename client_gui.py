@@ -2,154 +2,147 @@ import tkinter as tk
 from tkinter import scrolledtext, messagebox
 import socket
 import threading
-
-HOST = '10.0.0.1'
-PORT = 5000
+import sys
 
 class ChatGUI:
     def __init__(self):
         self.client = None
-        self.username = ""
         
-        # --- LOGIN WINDOW (Task 1) ---
-        self.login_win = tk.Tk()
-        self.login_win.title("Chat Login")
-        self.login_win.geometry("300x150")
+        self.root = tk.Tk()
+        self.root.title("Secure Chat Login")
+        self.root.geometry("300x200")
         
-        tk.Label(self.login_win, text="Username:").pack(pady=10)
-        self.user_entry = tk.Entry(self.login_win)
-        self.user_entry.pack(pady=5)
+        tk.Label(self.root, text="Username:").pack(pady=5)
+        self.username_entry = tk.Entry(self.root)
+        self.username_entry.pack(pady=5)
         
-        tk.Button(self.login_win, text="Connect", command=self.connect_to_server).pack(pady=10)
+        tk.Label(self.root, text="Password:").pack(pady=5)
+        # Task 1 & 2: Hide password input
+        self.password_entry = tk.Entry(self.root, show="*") 
+        self.password_entry.pack(pady=5)
         
-        self.login_win.mainloop()
+        self.connect_btn = tk.Button(self.root, text="Connect", command=self.connect)
+        self.connect_btn.pack(pady=10)
+        
+        self.root.mainloop()
 
-    def connect_to_server(self):
-        self.username = self.user_entry.get().strip()
-        if not self.username:
-            messagebox.showerror("Error", "Username cannot be empty")
-            return
+    def connect(self):
+        username = self.username_entry.get().strip()
+        password = self.password_entry.get().strip()
         
+        # Task 4: Input Validation (Empty fields)
+        if not username or not password:
+            messagebox.showerror("Error", "Username and Password cannot be empty!")
+            return
+            
         try:
             self.client = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-            self.client.connect((HOST, PORT))
+            self.client.connect(('10.0.0.1', 5000))
             
-            # Handshake
-            msg = self.client.recv(1024).decode('utf-8')
-            if msg == 'NICK':
-                self.client.send(self.username.encode('utf-8'))
-            
-            self.login_win.destroy()
-            self.open_main_window()
-            
+            auth_prompt = self.client.recv(1024).decode('utf-8')
+            if auth_prompt == 'AUTH':
+                self.client.send(f"{username}||{password}".encode('utf-8'))
+                
+                response = self.client.recv(1024).decode('utf-8')
+                if response == 'ACCEPT':
+                    self.username = username
+                    self.setup_main_window()
+                    threading.Thread(target=self.receive_messages, daemon=True).start()
+                    self.client.send("/list".encode('utf-8'))
+                elif response.startswith('REJECT'):
+                    messagebox.showerror("Login Failed", response)
+                    self.client.close()
         except Exception as e:
-            messagebox.showerror("Connection Error", f"Cannot connect to server: {e}")
+            messagebox.showerror("Error", f"Connection failed: {e}")
 
-    # --- MAIN CHAT WINDOW (Task 2 & 3) ---
-    def open_main_window(self):
-        self.root = tk.Tk()
-        self.root.title(f"Chat Room - {self.username}")
+    def setup_main_window(self):
+        for widget in self.root.winfo_children():
+            widget.destroy()
+            
+        self.root.title(f"Secure Chat Room - {self.username}")
         self.root.geometry("600x400")
-        self.root.protocol("WM_DELETE_WINDOW", self.disconnect)
-
-        # Layout Frames
-        left_frame = tk.Frame(self.root)
-        left_frame.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=10, pady=10)
         
-        right_frame = tk.Frame(self.root, width=150)
-        right_frame.pack(side=tk.RIGHT, fill=tk.Y, padx=10, pady=10)
-
-        # Scrollable Chat Area
-        self.chat_area = scrolledtext.ScrolledText(left_frame, wrap=tk.WORD, state='disabled')
+        main_frame = tk.Frame(self.root)
+        main_frame.pack(fill=tk.BOTH, expand=True, padx=10, pady=10)
+        
+        left_frame = tk.Frame(main_frame)
+        left_frame.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+        
+        self.chat_area = scrolledtext.ScrolledText(left_frame, state='disabled')
         self.chat_area.pack(fill=tk.BOTH, expand=True)
-
-        # Bottom Frame for Message Input
-        bottom_frame = tk.Frame(left_frame)
-        bottom_frame.pack(fill=tk.X, pady=5)
-
-        self.msg_entry = tk.Entry(bottom_frame)
-        self.msg_entry.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 5))
-        self.msg_entry.bind("<Return>", lambda event: self.send_message())
-
-        tk.Button(bottom_frame, text="Send", command=self.send_message).pack(side=tk.LEFT)
-
-        # Online Users Listbox (Task 3)
+        
+        right_frame = tk.Frame(main_frame)
+        right_frame.pack(side=tk.RIGHT, fill=tk.Y, padx=(10, 0))
+        
         tk.Label(right_frame, text="Online Users").pack()
-        self.user_listbox = tk.Listbox(right_frame)
-        self.user_listbox.pack(fill=tk.BOTH, expand=True, pady=5)
+        self.user_listbox = tk.Listbox(right_frame, width=20)
+        self.user_listbox.pack(fill=tk.Y, expand=True)
         
-        tk.Button(right_frame, text="Disconnect", command=self.disconnect, fg="red").pack(fill=tk.X)
-
-        # Status Label
-        self.status_label = tk.Label(self.root, text="Status: Connected", fg="green")
-        self.status_label.pack(side=tk.BOTTOM, anchor=tk.W, padx=10)
-
-        # Start Background Thread for receiving messages (Task 5)
-        threading.Thread(target=self.receive_messages, daemon=True).start()
+        bottom_frame = tk.Frame(self.root)
+        bottom_frame.pack(fill=tk.X, padx=10, pady=(0, 10))
         
-        # Request initial user list
-        self.client.send("/list".encode('utf-8'))
+        self.msg_entry = tk.Entry(bottom_frame)
+        self.msg_entry.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0,10))
+        self.msg_entry.bind("<Return>", lambda e: self.send_message())
+        
+        send_btn = tk.Button(bottom_frame, text="Send", command=self.send_message)
+        send_btn.pack(side=tk.LEFT, padx=5)
+        
+        disconnect_btn = tk.Button(bottom_frame, text="Disconnect", command=self.disconnect)
+        disconnect_btn.pack(side=tk.RIGHT)
 
-        self.root.mainloop()
+    def send_message(self):
+        msg = self.msg_entry.get().strip()
+        if msg:
+            try:
+                selection = self.user_listbox.curselection()
+                if selection:
+                    target = self.user_listbox.get(selection[0])
+                    self.client.send(f"/msg {target} {msg}".encode('utf-8'))
+                    self.display_message(f"[Private to {target}]: {msg}")
+                    self.user_listbox.selection_clear(0, tk.END)
+                else:
+                    self.client.send(f"{self.username}: {msg}".encode('utf-8'))
+                self.msg_entry.delete(0, tk.END)
+            except:
+                pass
 
     def receive_messages(self):
         while True:
             try:
                 message = self.client.recv(1024).decode('utf-8')
-                if not message: break
+                if not message:
+                    break
                 
-                # Dynamic User List Updating
-                if message.startswith("Server: Online users:"):
+                if message.startswith("Server: Online users: "):
                     users = message.replace("Server: Online users: ", "").split(", ")
                     self.user_listbox.delete(0, tk.END)
                     for u in users:
-                        if u: self.user_listbox.insert(tk.END, u)
+                        if u != self.username:
+                            self.user_listbox.insert(tk.END, u)
+                elif message.endswith("joined the chat!") or message.endswith("left the chat!"):
+                    self.display_message(message)
+                    self.client.send("/list".encode('utf-8'))
                 else:
                     self.display_message(message)
-                    
-                    # Auto-refresh user list if someone joins or leaves
-                    if "joined the chat!" in message or "left the chat!" in message:
-                        self.client.send("/list".encode('utf-8'))
             except:
-                self.display_message("Connection to server lost.")
-                self.status_label.config(text="Status: Disconnected", fg="red")
                 break
-
-    def send_message(self):
-        msg = self.msg_entry.get().strip()
-        if msg:
-            selected_user = self.user_listbox.curselection()
-            
-            # Support for manual private messaging format or GUI clicking (Task 4)
-            if msg.startswith("/msg "):
-                self.client.send(msg.encode('utf-8'))
-                self.display_message(f"[Private sent]: {msg}")
-            elif selected_user:
-                target = self.user_listbox.get(selected_user[0])
-                if target != self.username:
-                    private_msg = f"/msg {target} {msg}"
-                    self.client.send(private_msg.encode('utf-8'))
-                    self.display_message(f"[Private to {target}]: {msg}")
-                    self.user_listbox.selection_clear(0, tk.END) 
-                else:
-                    self.client.send(f"{self.username}: {msg}".encode('utf-8'))
-                    self.display_message(f"You: {msg}")
-            else:
-                self.client.send(f"{self.username}: {msg}".encode('utf-8'))
-                self.display_message(f"You: {msg}")
-                
-            self.msg_entry.delete(0, tk.END)
+        self.disconnect()
 
     def display_message(self, message):
         self.chat_area.config(state='normal')
         self.chat_area.insert(tk.END, message + "\n")
-        self.chat_area.yview(tk.END) # Auto-scroll
+        self.chat_area.yview(tk.END)
         self.chat_area.config(state='disabled')
 
     def disconnect(self):
         if self.client:
-            self.client.close()
+            try:
+                self.client.close()
+            except:
+                pass
         self.root.destroy()
+        sys.exit(0)
 
 if __name__ == "__main__":
     ChatGUI()

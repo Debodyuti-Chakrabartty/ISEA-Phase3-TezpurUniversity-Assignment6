@@ -1,0 +1,55 @@
+[2026-07-17 16:43:18] Secure Server Initialized.
+[2026-07-17 16:53:31] Secure Server Initialized.
+[2026-07-17 16:58:42] New user registered: Debo
+[2026-07-17 16:58:42] Successful login: Debo from ('10.0.0.2', 40092)
+[2026-07-17 17:00:55] Duplicate login attempt for Debo from ('10.0.0.3', 60256)
+[2026-07-17 17:00:57] Duplicate login attempt for Debo from ('10.0.0.3', 60266)
+[2026-07-17 17:01:13] Duplicate login attempt for Debo from ('10.0.0.3', 34140)
+[2026-07-17 17:03:51] Session timeout for user: Debo
+[2026-07-17 17:03:51] User logged out/disconnected: Debo
+[2026-07-17 17:04:18] New user registered: Bob
+[2026-07-17 17:04:18] Successful login: Bob from ('10.0.0.3', 36736)
+[2026-07-17 17:05:03] User logged out/disconnected: Bob
+[2026-07-17 17:05:03] Failed login attempt for Bob from ('10.0.0.3', 44074)
+[2026-07-17 17:07:08] Failed login attempt for Bob from ('10.0.0.3', 43280)
+[2026-07-17 17:07:09] Failed login attempt for Bob from ('10.0.0.3', 43294)
+[2026-07-17 17:07:10] Failed login attempt for Bob from ('10.0.0.3', 43306)
+[2026-07-17 17:07:10] Failed login attempt for Bob from ('10.0.0.3', 43320)
+[2026-07-17 17:07:12] Blocked login attempt for Bob from ('10.0.0.3', 43324)
+[2026-07-17 17:07:13] Blocked login attempt for Bob from ('10.0.0.3', 43328)
+[2026-07-17 17:07:14] Blocked login attempt for Bob from ('10.0.0.3', 39846)
+[2026-07-17 17:07:16] Blocked login attempt for Bob from ('10.0.0.3', 39862)
+[2026-07-17 17:07:16] Blocked login attempt for Bob from ('10.0.0.3', 39876)
+[2026-07-17 17:07:16] Blocked login attempt for Bob from ('10.0.0.3', 39884)
+[2026-07-17 17:07:31] Blocked login attempt for Bob from ('10.0.0.3', 41302)
+[2026-07-17 17:07:31] Blocked login attempt for Bob from ('10.0.0.3', 41316)
+[2026-07-17 17:07:31] Blocked login attempt for Bob from ('10.0.0.3', 41324)
+[2026-07-17 17:07:32] Blocked login attempt for Bob from ('10.0.0.3', 41332)
+[2026-07-17 17:07:32] Blocked login attempt for Bob from ('10.0.0.3', 41344)
+[2026-07-17 17:07:32] Blocked login attempt for Bob from ('10.0.0.3', 41346)
+[2026-07-17 17:07:32] Blocked login attempt for Bob from ('10.0.0.3', 41352)
+[2026-07-17 17:07:32] Blocked login attempt for Bob from ('10.0.0.3', 41362)
+[2026-07-17 17:07:32] Blocked login attempt for Bob from ('10.0.0.3', 41378)
+[2026-07-17 17:07:33] Blocked login attempt for Bob from ('10.0.0.3', 41392)
+[2026-07-17 17:07:33] Blocked login attempt for Bob from ('10.0.0.3', 41400)
+[2026-07-17 17:07:33] Blocked login attempt for Bob from ('10.0.0.3', 41408)
+[2026-07-17 17:07:33] Blocked login attempt for Bob from ('10.0.0.3', 41418)
+[2026-07-17 17:07:33] Blocked login attempt for Bob from ('10.0.0.3', 41422)
+[2026-07-17 17:07:33] Blocked login attempt for Bob from ('10.0.0.3', 41434)
+[2026-07-17 17:07:34] Blocked login attempt for Bob from ('10.0.0.3', 59390)
+[2026-07-17 17:07:34] Blocked login attempt for Bob from ('10.0.0.3', 59404)
+[2026-07-17 17:15:31] Secure Server Initialized.
+[2026-07-17 17:16:01] Failed login attempt for Bob from ('10.0.0.3', 53380)
+[2026-07-17 17:16:05] Failed login attempt for Bob from ('10.0.0.3', 38880)
+[2026-07-17 17:16:06] Failed login attempt for Bob from ('10.0.0.3', 38888)
+[2026-07-17 17:16:07] Failed login attempt for Bob from ('10.0.0.3', 38892)
+[2026-07-17 17:16:07] Failed login attempt for Bob from ('10.0.0.3', 38894)
+[2026-07-17 17:16:08] Blocked login attempt for Bob from ('10.0.0.3', 38906)
+[2026-07-17 17:55:44] Successful login: Debo from ('10.0.0.2', 58714)
+[2026-07-17 17:55:49] User logged out/disconnected: Debo
+[2026-07-17 17:55:49] Successful login: Debo from ('10.0.0.2', 58728)
+[2026-07-17 18:00:50] Session timeout for user: Debo
+[2026-07-17 18:00:50] User logged out/disconnected: Debo
+[2026-07-17 18:03:48] Successful login: Debo from ('10.0.0.2', 48734)
+[2026-07-17 18:08:50] Session timeout for user: Debo
+[2026-07-17 18:08:50] User logged out/disconnected: Debo
