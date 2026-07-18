@@ -1,188 +1,213 @@
 import socket
 import threading
-import hashlib
 import json
+import hashlib
 import time
+from datetime import datetime
 import os
+import psutil
+import csv
 
-HOST = '10.0.0.1'
-PORT = 5000
-TIMEOUT_SECONDS = 300 # 5 minutes of inactivity
-BLOCK_TIME = 60 # 60 seconds block after 5 failed attempts
+# Task 4: Load configurations dynamically
+with open('config.json', 'r') as f:
+    config = json.load(f)
 
-clients = {} # {socket: username}
-last_activity = {} # {username: timestamp}
-failed_attempts = {} # {username: (count, lock_time)}
+HOST = config['HOST']
+PORT = config['PORT']
+TIMEOUT = config['TIMEOUT']
+BUFFER_SIZE = config['BUFFER_SIZE']
 
-def log_security(message):
-    timestamp = time.strftime('%Y-%m-%d %H:%M:%S')
-    log_entry = f"[{timestamp}] {message}"
-    print(log_entry)
-    with open("security_log.txt", "a") as f:
-        f.write(log_entry + "\n")
+clients = {}
+last_activity = {}
+failed_attempts = {}
+
+# Task 3: Thread Locks for Scalability (Prevents crashes with 10+ clients)
+client_lock = threading.Lock() 
+throughput_lock = threading.Lock()
+
+server_running = True
+bytes_transferred = 0
+
+def log_security(msg):
+    timestamp = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+    with open('security_log.txt', 'a') as f: f.write(f"[{timestamp}] {msg}\n")
+    print(f"Log: {msg}")
 
 def load_users():
-    if not os.path.exists("users.json"):
-        return {}
-    with open("users.json", "r") as f:
-        try:
-            return json.load(f)
-        except json.JSONDecodeError:
-            return {}
-
-def save_users(users_db):
-    with open("users.json", "w") as f:
-        json.dump(users_db, f)
-
-def hash_password(password):
-    return hashlib.sha256(password.encode('utf-8')).hexdigest()
-
-def broadcast(message, sender_socket=None):
-    for client in list(clients.keys()):
-        if client != sender_socket:
-            try:
-                client.send(message.encode('utf-8'))
-            except:
-                pass
-
-def session_monitor():
-    """Background thread to kick idle users (Task 6)"""
-    while True:
-        time.sleep(10)
-        current_time = time.time()
-        for sock, user in list(clients.items()):
-            if current_time - last_activity.get(user, current_time) > TIMEOUT_SECONDS:
-                log_security(f"Session timeout for user: {user}")
-                try:
-                    sock.send("Server: You were disconnected due to inactivity.".encode('utf-8'))
-                    sock.close()
-                except:
-                    pass
-                remove_client(sock)
-
-def remove_client(client_socket):
-    if client_socket in clients:
-        username = clients[client_socket]
-        del clients[client_socket]
-        if username in last_activity:
-            del last_activity[username]
-        broadcast(f"Server: {username} left the chat!")
-        log_security(f"User logged out/disconnected: {username}")
-        update_user_list()
-
-def update_user_list():
-    user_list = ", ".join(clients.values())
-    broadcast(f"Server: Online users: {user_list}")
-
-def handle_client(client_socket, address):
+    if not os.path.exists('users.json'): return {}
     try:
-        # Task 1 & 4: Authentication & Input Validation
-        client_socket.send("AUTH".encode('utf-8'))
-        auth_data = client_socket.recv(1024).decode('utf-8').split("||")
+        with open('users.json', 'r') as f: return json.load(f)
+    except: return {}
+
+def save_users(users):
+    with open('users.json', 'w') as f: json.dump(users, f)
+
+# Task 5: Performance Evaluation Thread
+def performance_monitor():
+    with open('performance_results.csv', 'w', newline='') as f:
+        writer = csv.writer(f)
+        writer.writerow(['Timestamp', 'CPU_Usage(%)', 'Memory_Usage(MB)', 'Active_Clients', 'Throughput(Bps)'])
+        while server_running:
+            time.sleep(5)
+            cpu = psutil.cpu_percent()
+            mem = psutil.Process(os.getpid()).memory_info().rss / (1024 * 1024)
+            with client_lock: active = len(clients)
+            
+            global bytes_transferred
+            with throughput_lock:
+                throughput = bytes_transferred / 5 # Bytes per second
+                bytes_transferred = 0
+                
+            timestamp = datetime.now().strftime('%H:%M:%S')
+            writer.writerow([timestamp, cpu, mem, active, throughput])
+            f.flush()
+
+def session_manager():
+    while server_running:
+        time.sleep(5)
+        current_time = time.time()
+        with client_lock:
+            for conn in list(last_activity.keys()):
+                if current_time - last_activity[conn] > TIMEOUT:
+                    user = clients.get(conn, "Unknown")
+                    log_security(f"Timeout: {user} disconnected.")
+                    try:
+                        conn.send("Server: Disconnected due to inactivity.".encode('utf-8'))
+                        conn.close()
+                    except: pass
+                    remove_client_unsafe(conn)
+
+def remove_client_unsafe(conn):
+    # Task 1: Release resources correctly
+    if conn in clients:
+        user = clients[conn]
+        del clients[conn]
+        if conn in last_activity: del last_activity[conn]
+        broadcast_unsafe(f"Server: {user} left the chat!")
+        log_security(f"Disconnect: {user} removed from active session.")
+
+def broadcast_unsafe(message):
+    global bytes_transferred
+    encoded_msg = message.encode('utf-8')
+    with throughput_lock: bytes_transferred += len(encoded_msg) * len(clients)
+    for conn in list(clients.keys()):
+        try: conn.send(encoded_msg)
+        except: remove_client_unsafe(conn)
+
+def broadcast(message):
+    with client_lock: broadcast_unsafe(message)
+
+def handle_client(conn, addr):
+    global bytes_transferred
+    try:
+        conn.send('AUTH'.encode('utf-8'))
+        data = conn.recv(BUFFER_SIZE)
+        with throughput_lock: bytes_transferred += len(data)
+        auth_data = data.decode('utf-8').split("||")
         
         if len(auth_data) != 2:
-            client_socket.send("Invalid login format.".encode('utf-8'))
-            client_socket.close()
-            return
-            
-        username, password = auth_data[0].strip(), auth_data[1].strip()
-        
-        if not username or not password:
-            client_socket.send("Username or password cannot be empty.".encode('utf-8'))
-            client_socket.close()
+            conn.send("REJECT: Invalid input format".encode('utf-8'))
             return
 
-        # Task 5: Failed Login Protection
-        current_time = time.time()
-        if username in failed_attempts:
-            attempts, lock_time = failed_attempts[username]
-            if attempts >= 5 and (current_time - lock_time) < BLOCK_TIME:
-                client_socket.send("Account temporarily blocked due to multiple failed logins.".encode('utf-8'))
-                log_security(f"Blocked login attempt for {username} from {address}")
-                client_socket.close()
+        username, password = auth_data
+        
+        with client_lock:
+            if failed_attempts.get(username, 0) >= 5:
+                conn.send("REJECT: Account blocked".encode('utf-8'))
                 return
-
-        # Task 2: Secure Password Storage
+        
         users_db = load_users()
-        pass_hash = hash_password(password)
+        pwd_hash = hashlib.sha256(password.encode()).hexdigest()
 
-        if username not in users_db:
-            # Register new user
-            users_db[username] = pass_hash
+        if username in users_db:
+            if users_db[username] != pwd_hash:
+                with client_lock:
+                    failed_attempts[username] = failed_attempts.get(username, 0) + 1
+                conn.send("REJECT: Incorrect password".encode('utf-8'))
+                return
+        else:
+            users_db[username] = pwd_hash
             save_users(users_db)
-            log_security(f"New user registered: {username}")
-        elif users_db[username] != pass_hash:
-            # Wrong password
-            attempts, _ = failed_attempts.get(username, (0, 0))
-            failed_attempts[username] = (attempts + 1, current_time)
-            client_socket.send("Authentication failed! Incorrect password.".encode('utf-8'))
-            log_security(f"Failed login attempt for {username} from {address}")
-            client_socket.close()
-            return
 
-        # Task 3: Duplicate Login Prevention
-        if username in clients.values():
-            client_socket.send("User is already logged in from another session.".encode('utf-8'))
-            log_security(f"Duplicate login attempt for {username} from {address}")
-            client_socket.close()
-            return
-
-        # Successful Login
-        failed_attempts.pop(username, None) # Clear failed attempts
-        clients[client_socket] = username
-        last_activity[username] = time.time()
+        with client_lock:
+            if username in clients.values():
+                conn.send("REJECT: User already logged in".encode('utf-8'))
+                return
+            failed_attempts[username] = 0 
+            clients[conn] = username
+            last_activity[conn] = time.time()
         
-        client_socket.send("AUTH_SUCCESS".encode('utf-8'))
-        log_security(f"Successful login: {username} from {address}")
-        
-        broadcast(f"Server: {username} joined the chat!", client_socket)
-        update_user_list()
+        conn.send("ACCEPT".encode('utf-8'))
+        broadcast(f"Server: {username} joined the chat!")
 
-        # Normal Chat Loop
-        while True:
-            message = client_socket.recv(1024).decode('utf-8')
-            if not message:
-                break
-                
-            # Input validation (oversized messages)
-            if len(message) > 500:
-                client_socket.send("Server: Message too large!".encode('utf-8'))
-                continue
+        while server_running:
+            msg = conn.recv(BUFFER_SIZE)
+            # Task 1: Detect disconnected clients automatically
+            if not msg: break 
+            
+            with throughput_lock: bytes_transferred += len(msg)
+            decoded_msg = msg.decode('utf-8')
+            
+            with client_lock: last_activity[conn] = time.time() 
 
-            last_activity[username] = time.time() # Update session timer
-
-            if message.startswith("/msg "):
-                parts = message.split(" ", 2)
-                if len(parts) >= 3:
-                    target, msg = parts[1], parts[2]
-                    target_sock = next((s for s, u in clients.items() if u == target), None)
-                    if target_sock:
-                        target_sock.send(f"[Private from {username}]: {msg}".encode('utf-8'))
-            elif message == "/list":
-                client_socket.send(f"Server: Online users: {', '.join(clients.values())}".encode('utf-8'))
+            if decoded_msg == '/list':
+                with client_lock:
+                    online = "Server: Online users: " + ", ".join(clients.values())
+                conn.send(online.encode('utf-8'))
+            elif decoded_msg.startswith('/msg '):
+                parts = decoded_msg.split(' ', 2)
+                if len(parts) == 3:
+                    target, priv_msg = parts[1], parts[2]
+                    with client_lock:
+                        for c, u in clients.items():
+                            if u == target:
+                                c.send(f"[Private from {username}]: {priv_msg}".encode('utf-8'))
+                                break
             else:
-                broadcast(f"{username}: {message}", client_socket)
-
+                broadcast(decoded_msg)
+                
+    except ConnectionResetError:
+        log_security(f"Connection suddenly dropped by {addr}")
     except Exception as e:
-        pass
+        log_security(f"Error handling client {addr}: {e}")
     finally:
-        remove_client(client_socket)
-        client_socket.close()
+        with client_lock: remove_client_unsafe(conn)
+        try: conn.close()
+        except: pass
 
 def start_server():
+    global server_running
     server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     server.bind((HOST, PORT))
-    server.listen(5)
     
-    # Start background session monitor thread
-    threading.Thread(target=session_monitor, daemon=True).start()
+    # Task 3: Scalability Enhancement (Support at least 10 concurrent clients)
+    server.listen(config.get('MAX_CONNECTIONS', 15)) 
+    print(f"Scalable Server running on {HOST}:{PORT}...")
     
-    print(f"Secure Server started on port {PORT}...")
-    log_security("Secure Server Initialized.")
-    
-    while True:
-        client_socket, address = server.accept()
-        threading.Thread(target=handle_client, args=(client_socket, address)).start()
+    threading.Thread(target=session_manager, daemon=True).start()
+    threading.Thread(target=performance_monitor, daemon=True).start()
+
+    try:
+        while server_running:
+            server.settimeout(1.0) # Allows checking for KeyboardInterrupt
+            try:
+                conn, addr = server.accept()
+                threading.Thread(target=handle_client, args=(conn, addr), daemon=True).start()
+            except socket.timeout: continue
+            
+    # Task 2: Graceful Shutdown
+    except KeyboardInterrupt:
+        print("\nInitiating graceful shutdown... Disconnecting all clients safely.")
+        server_running = False
+        with client_lock:
+            for c in list(clients.keys()):
+                try: 
+                    c.send("Server is shutting down for maintenance.".encode('utf-8'))
+                    c.close()
+                except: pass
+        server.close()
+        print("Server shut down successfully.")
 
 if __name__ == "__main__":
     start_server()
